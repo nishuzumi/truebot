@@ -1,0 +1,47 @@
+# --- secrets and instance state: never in git ---
+token
+/token
+*.token
+state/
+**/state/
+policy.json
+!policy.example.json
+secrets.json
+keys.json
+inject-token
+inject-ca/
+*.key
+*.pem
+*.env
+.env*
+
+# --- build output and binaries ---
+/bin/
+target/
+node_modules/
+/cores/
+/data/
+/config/kernels/
+gateway-image/mihomo
+gateway-image/sa-*
+control/node
+*.o
+*.so
+*.tgz
+*.tar
+*.tar.gz
+
+# --- backups, scratch, logs ---
+*.bak
+*.bak-*
+*.bak*
+*.pre-*
+*.broken-*
+*.patch-bak
+*.orig
+*.rej
+*.tmp
+*.log
+*.swp
+*~
+.DS_Store

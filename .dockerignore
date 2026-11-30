@@ -1,0 +1,16 @@
+*
+!Dockerfile.control
+!control/
+!control/src/
+!control/src/**
+!control/docker-entrypoint.sh
+!inject/
+!inject/Cargo.toml
+!inject/Cargo.lock
+!inject/src/
+!inject/src/**
+!netd/
+!netd/Cargo.toml
+!netd/Cargo.lock
+!netd/src/
+!netd/src/**

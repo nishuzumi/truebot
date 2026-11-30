@@ -1,0 +1,49 @@
+[package]
+name = "sa-netd"
+version = "0.1.0"
+edition = "2021"
+description = "The boxes' network: a gateway container every packet reaches, the route server it runs, and no box-to-box traffic."
+
+[[bin]]
+name = "sa-netd"
+path = "src/main.rs"
+
+[[bin]]
+name = "sa-routes"
+path = "src/bin/sa-routes.rs"
+
+[[bin]]
+name = "sa-forward"
+path = "src/bin/sa-forward.rs"
+
+[[bin]]
+name = "sa-api"
+path = "src/bin/sa-api.rs"
+
+[[bin]]
+name = "sa-dns"
+path = "src/bin/sa-dns.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "signal", "sync"] }
+libc = "0.2"
+bollard = { version = "0.21", default-features = false, features = ["http", "pipe"] }
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+anyhow = "1"
+# The route server: an HTTP front for the routes a box is allowed to call, with the stored secret added on the way out.
+axum = { version = "0.7", default-features = false, features = ["http1", "tokio", "query"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+ring = "0.17"
+futures-util = "0.3"
+hickory-resolver = { version = "0.25.2", default-features = false, features = ["tokio"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

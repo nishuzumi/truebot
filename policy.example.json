@@ -1,0 +1,20 @@
+{
+  "listen": { "host": "127.0.0.1", "port": 3200 },
+  "tokenFile": "/var/lib/truebot/token",
+  "stateDir": "/var/lib/truebot/state",
+  "runtime": "runsc",
+  "dindRuntime": "runsc-dind",
+  "user": "1000:1000",
+  "bindHost": "127.0.0.1",
+  "hostPorts": [3100, 3199],
+  "images": ["sa-repo:0", "sa-repo-docker:0"],
+  "rwRoots": [],
+  "roRoots": [],
+  "limits": { "memoryMB": 4096, "pids": 1024, "cpus": 4, "defaultMemoryMB": 2048, "defaultPids": 512, "defaultCpus": 2 },
+  "network": { "name": "sa-net", "subnet": "172.30.0.0/24", "gateway": "172.30.0.1", "bridge": "br-sa" },
+  "gateway": { "host": "172.30.0.1", "port": 3427 },
+  "routes": {},
+  "domains": {},
+  "groups": {},
+  "destinations": {}
+}

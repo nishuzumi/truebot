@@ -1,0 +1,56 @@
+services:
+  sa-gateway-image:
+    image: sa-gateway:mihomo
+    pull_policy: build
+    build:
+      context: ./gateway-image
+      args:
+        MIHOMO_VERSION: ${MIHOMO_VERSION:-v1.19.33}
+        MIHOMO_BASE_URL: ${MIHOMO_BASE_URL:-https://github.com/MetaCubeX/mihomo/releases/download}
+        MIHOMO_SHA256: ${MIHOMO_SHA256:-}
+    entrypoint: ["/bin/true"]
+    restart: "no"
+  sa-control:
+    image: sa-control:1
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile.control
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW, DAC_OVERRIDE, CHOWN]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      sa-gateway-image:
+        condition: service_completed_successfully
+    environment:
+      TRUEBOT_DATA_DIR: ${TRUEBOT_DATA_DIR:-/var/lib/truebot}
+      TRUEBOT_RUNTIME: ${TRUEBOT_RUNTIME:-runsc}
+      TRUEBOT_DIND_RUNTIME: ${TRUEBOT_DIND_RUNTIME:-}
+      TRUEBOT_PROTECTED_BOXES: ${TRUEBOT_PROTECTED_BOXES:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/run/docker/netns:/var/run/docker/netns:ro,rslave
+      - ${TRUEBOT_DATA_DIR:-/var/lib/truebot}:${TRUEBOT_DATA_DIR:-/var/lib/truebot}
+    healthcheck:
+      test: [CMD, /usr/local/bin/truebot-entrypoint.sh, health]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+  sa-api:
+    image: sa-control:1
+    pull_policy: never
+    network_mode: host
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      sa-control:
+        condition: service_healthy
+    environment:
+      TRUEBOT_ROLE: api
+      TRUEBOT_DATA_DIR: ${TRUEBOT_DATA_DIR:-/var/lib/truebot}
+    volumes:
+      - ${TRUEBOT_DATA_DIR:-/var/lib/truebot}:${TRUEBOT_DATA_DIR:-/var/lib/truebot}
