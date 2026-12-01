@@ -1,8 +1,66 @@
 # truebot — agent 沙盒
 
-truebot 为 [dsh-superagent](https://github.com/nishuzumi/ds-superbox) 等客户端提供 gVisor 容器、出站授权、网关密钥注入和端口认领。用户在 DSH 的 dsh-truebot 插件中管理 VM，控制面提供 HTTP API。
+**中文** | [English](README.en.md)
 
-使用 `docker compose up -d --build` 启动 Truebot 控制面、网关和端口认领服务。宿主机准备及 Superagent 全栈安装见 [安装部署指南](https://github.com/nishuzumi/ds-superbox/blob/HEAD/docs/DEPLOYMENT.md)，控制台功能与使用见 [功能与使用文档](https://github.com/nishuzumi/ds-superbox/blob/HEAD/docs/FEATURES.md)。
+[![MIT License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Release](https://img.shields.io/github/v/tag/nishuzumi/truebot?label=release)](https://github.com/nishuzumi/truebot/releases)
+[![GHCR truebot-control](https://img.shields.io/badge/GHCR-truebot--control-2496ED)](https://github.com/nishuzumi/truebot/pkgs/container/truebot-control)
+[![GHCR truebot-gateway](https://img.shields.io/badge/GHCR-truebot--gateway-2496ED)](https://github.com/nishuzumi/truebot/pkgs/container/truebot-gateway)
+
+- **`nishuzumi/truebot`（本仓）**提供底层 gVisor 沙盒控制面 `sa-control` 与零信任出口网关 `sa-gateway`，支持容器生命周期、按 box 授权、HTTPS 密钥注入和端口认领。
+- **[`nishuzumi/ds-superbox`](https://github.com/nishuzumi/ds-superbox)** 提供上层 Superagent Hub 和 DSH 面板，包含 npm 包 `ds-superbox` 与 `truebot` 插件。全栈部署见 [安装部署指南](https://github.com/nishuzumi/ds-superbox/blob/main/docs/DEPLOYMENT.md)。
+
+## 宿主机前置条件
+
+- 使用 Linux x86_64 或 arm64、rootful Docker Engine 和 Docker Compose v2 或更新版本。确保 `/dev/net/tun` 可用。
+- 安装 gVisor 并在 Docker 注册 `runsc`。参见 [install-gvisor.sh](https://github.com/nishuzumi/ds-superbox/blob/main/deploy/install-gvisor.sh)，用 `docker info --format '{{json .Runtimes}}'` 确认已注册。
+- 为 box 网络、网关外侧桥和 Mihomo fake-IP 分别保留 `172.30.0.0/24`、`172.31.0.0/24` 和 `198.18.0.0/16`，避免与宿主机、Docker 或 VPN 路由冲突。
+- 在 Docker 宿主机拉取 `ghcr.io/nishuzumi/ds-superbox-sandbox` 并标记为默认底座 `sa-repo:0`。
+
+```sh
+docker pull ghcr.io/nishuzumi/ds-superbox-sandbox:latest
+docker tag ghcr.io/nishuzumi/ds-superbox-sandbox:latest sa-repo:0
+```
+
+## 不配 ds-superbox 单独试用 truebot
+
+在仓库根目录执行。示例使用 `curl` 和 `jq`，向公共 HTTPS 回显服务发送固定演示值。
+
+```sh
+docker compose up -d --build --wait
+token=$(docker compose exec -T sa-control sh -c 'cat "$TRUEBOT_DATA_DIR/token"')
+api() {
+  path=$1
+  shift
+  curl -fsS -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+    "$@" "http://127.0.0.1:3200/v1/$path"
+}
+
+api health | jq -e '.ok and .gateway.ready'
+api boxes -X POST -d '{"name":"quickstart-demo","image":"sa-repo:0","network":"allowlist","ephemeral":true}'
+api secrets/quickstart-demo -X PUT -d '{"value":"public-demo-value"}'
+api rules/domains/quickstart-demo -X PUT -d \
+  '{"hosts":["httpbingo.org"],"ports":[443],"inject":{"header":"X-Truebot-Demo","secret":"quickstart-demo"}}'
+api boxes/quickstart-demo/allow -X PUT -d '{"allow":["quickstart-demo"]}'
+api boxes/quickstart-demo/exec -X POST -d \
+  '{"cmd":["curl","-fsS","--max-time","15","https://httpbingo.org/headers"]}' |
+  jq -e '.exitCode == 0 and (.stdout | fromjson | .headers | with_entries(.key |= ascii_downcase) | .["x-truebot-demo"] == ["public-demo-value"])'
+```
+
+最后一行应输出 `true`，表示上游收到了网关注入的演示值。公共回显服务只用于验证演示值，生产规则应将密钥绑定到你信任的上游。
+
+```sh
+api boxes/quickstart-demo -X DELETE
+api rules/domains/quickstart-demo -X DELETE
+api secrets/quickstart-demo -X DELETE
+unset token
+```
+
+Compose 端口认领服务排障使用 `docker compose ps sa-api` 和 `docker compose logs sa-api`。控制面启动问题可用 `docker compose logs sa-control` 查看。
+
+### 宿主机 systemd 托管
+
+自行在宿主机安装 `sa-api.service` 时，用 `systemctl status sa-api` 和 `journalctl -u sa-api` 排障，以 `sudo systemctl restart sa-api` 重启。仅启用一个监听 `172.31.0.1:3428` 的端口认领服务实例。
 
 ## 运行架构
 
@@ -10,7 +68,7 @@ truebot 为 [dsh-superagent](https://github.com/nishuzumi/ds-superbox) 等客户
 |---|---|
 | `sa-control:1` | TypeScript 控制面，默认监听 `127.0.0.1:3200`。通过 Docker socket 管理容器、镜像模版和命令执行，通过 `sa-netd` 同步网关。 |
 | `sa-gateway:mihomo` | mihomo TUN 执行出站规则。`sa-dns` 按 box 授权解析域名，`sa-routes` 转发具名路由，`sa-inject` 为获准的 HTTPS 请求注入密钥，`sa-forward` 转发已认领的端口。 |
-| `sa-api.service` | 宿主机上的 systemd 服务，监听 `172.31.0.1:3428`。box 经网关的 `control` 路由认领端口，网关确认来源身份。示例策略把转发端口 `3100–3199` 绑定到宿主机回环地址。 |
+| `sa-api` | Compose 端口认领服务，监听 `172.31.0.1:3428`。box 经网关的 `control` 路由认领端口，网关确认来源身份。示例策略把转发端口 `3100–3199` 绑定到宿主机回环地址。 |
 | `box-*` | 使用 runsc，连到 `sa-net`。默认无出站授权。DNS 和具名路由分别经 `172.30.0.1:53` 和 `172.30.0.1:3427` 提供。 |
 
 ## 策略与凭据
@@ -43,7 +101,7 @@ truebot 为 [dsh-superagent](https://github.com/nishuzumi/ds-superbox) 等客户
 
 ## 沙盒内运行 Docker
 
-`sa-repo-docker:0` 由 `dswork-mono` 的 `deploy/Dockerfile.sandbox-docker` 构建。镜像安装且列入 `policy.images` 后，控制面将其显示为内置模板。`dindRuntime` 默认使用 `runsc-dind`，该别名须在 Docker 中和 `runsc` 指向同一个 gVisor 二进制。按需授予 `pkg-docker` 才能访问指定的 Docker Hub 和 GHCR 域名。
+`sa-repo-docker:0` 使用 [ds-superbox 的 Docker 沙盒 Dockerfile](https://github.com/nishuzumi/ds-superbox/blob/main/deploy/Dockerfile.sandbox-docker) 构建。镜像安装且列入 `policy.images` 后，控制面将其显示为内置模板。`dindRuntime` 默认使用 `runsc-dind`，该别名须在 Docker 中和 `runsc` 指向同一个 gVisor 二进制。按需授予 `pkg-docker` 才能访问指定的 Docker Hub 和 GHCR 域名。
 
 `pkg-docker` 的默认规则同时包含 Docker Hub 的 Cloudflare 和 CloudFront 镜像下载域名。控制面启动时会升级与旧默认值完全一致的 `rules.json` 规则，自定义规则保持原样。
 
@@ -54,7 +112,6 @@ truebot 为 [dsh-superagent](https://github.com/nishuzumi/ds-superbox) 等客户
 - `netd/` 和 `inject/` 提供 Rust 组件。`gateway-image/` 在构建时下载并校验 Mihomo。`Dockerfile.control` 在 Buildx 构建机的架构上运行 Rust 编译器，跨架构时使用目标架构的 GCC，并校验六个 ELF 产物的目标架构。发布流程保留 QEMU，供目标架构的镜像运行层执行安装命令。
 - GitHub Actions 在推送 `v*` tag 时自动向 GHCR 发布 `linux/amd64` 和 `linux/arm64` 的 `truebot-gateway`、`truebot-control` 镜像。控制面启动时可通过 `TRUEBOT_GATEWAY_IMAGE`、`TRUEBOT_BASE_IMAGE`、`TRUEBOT_DOCKER_IMAGE` 将宿主机已拉取的镜像分别标记为 `sa-gateway:mihomo`、`sa-repo:0`、`sa-repo-docker:0`。
 - `sa-netd ensure` 根据 Docker 镜像 ID 及挂载的网关二进制内容判断是否需要重建网关。原地更新二进制或重建同名镜像后，下次同步会应用更新。
-- 宿主机通过 `systemctl status sa-api` 查看端口认领服务，使用 `sudo systemctl restart sa-api` 重载该服务。
-- 控制面 API 见 [control/README.md](control/README.md)。`cd control && npm ci && npm test && npm exec -- tsc --noEmit` 运行单测与类型检查。
+- 控制面 API 见 [control/README.md](control/README.md)。开发检查和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全边界与漏洞披露见 [SECURITY.md](SECURITY.md)。
 
 通过策略的 `protectedBoxes` 字符串数组或逗号分隔的 `TRUEBOT_PROTECTED_BOXES` 设置禁止绑定仓库的沙盒。控制面启动时合并两处名单，默认名单为空。

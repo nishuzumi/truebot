@@ -2,6 +2,8 @@
   "name": "sa-control",
   "version": "0.1.0",
   "private": true,
+  "author": "nishuzumi <nishuzumi@users.noreply.github.com>",
+  "license": "MIT",
   "type": "module",
   "description": "The provisioner's control plane: boxes, rules, secrets and the panel. TypeScript, no runtime dependencies.",
   "engines": {

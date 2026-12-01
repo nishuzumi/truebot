@@ -12,7 +12,7 @@ One container: TypeScript, no runtime dependencies, no build step (Node 23.6+ ru
         ▲                         │             host rules, mihomo config        │
         │                         └──────────────────────────────────────────────┘
   sa-gateway (separate container): mihomo TUN, sa-dns, sa-routes, sa-inject, sa-forward
-  sa-api.service (host systemd, 172.31.0.1:3428): port claims via the gateway's control route
+  sa-api (Compose service, 172.31.0.1:3428): port claims via the gateway's control route
 ```
 
 ## What lives where
@@ -22,7 +22,7 @@ One container: TypeScript, no runtime dependencies, no build step (Node 23.6+ ru
 | `server.ts` | TypeScript | this container | Box lifecycle, rules, secrets, templates, exec and files |
 | `sa-netd` | Rust | this container, as a child process | owns the network: one program decides |
 | `sa-routes`, `sa-inject`, `sa-forward`, `sa-dns` | Rust | **inside the gateway** | the packet path; mounted into the gateway from `${TRUEBOT_DATA_DIR:-/var/lib/truebot}/bin` |
-| `sa-api` | Rust | host | the agent's port claims, reached through the gateway's `control` route |
+| `sa-api` | Rust | Compose service on the host network | port claims via the gateway's `control` route |
 
 The control plane never computes a network rule — it writes what the boxes may use and asks `sa-netd` to make the
 gateway agree, then reloads mihomo (by payload; mihomo refuses a config path outside its home) and closes the open
@@ -34,7 +34,7 @@ For clients that use an explicit HTTP proxy, set `HTTP_PROXY` and `HTTPS_PROXY` 
 
 ## Docker inside gVisor
 
-Build `sa-repo-docker:0` with `deploy/Dockerfile.sandbox-docker` in `dswork-mono`. Add it to `policy.images` if it is absent. `GET /v1/templates` lists the built-in Docker template when the image is installed and allowed. Derived templates preserve `provisioner.docker=1` and the Docker init entrypoint.
+Build `sa-repo-docker:0` with the [ds-superbox sandbox Dockerfile](https://github.com/nishuzumi/ds-superbox/blob/main/deploy/Dockerfile.sandbox-docker). Add it to `policy.images` if it is absent. `GET /v1/templates` lists the built-in Docker template when the image is installed and allowed. Derived templates preserve `provisioner.docker=1` and the Docker init entrypoint.
 
 Register `runsc-dind` in `/etc/docker/daemon.json` using the same `runsc` binary path as the standard `runsc` registration and the gVisor options for nested Docker. Set `dindRuntime` to that alias through `PATCH /v1/policy` or, when generating a new policy, `TRUEBOT_DIND_RUNTIME`. With `runtime: "runsc"`, the default is `runsc-dind`. The init starts the inner daemon and then runs the box command as UID/GID `1000:1000`. Exec, jobs, terminal and repo environment sync explicitly use that identity. Grant `pkg-docker` to allow HTTPS access to the Docker Hub and GHCR endpoints.
 

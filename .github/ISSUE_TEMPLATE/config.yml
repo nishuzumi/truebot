@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private vulnerability report
+    url: https://github.com/nishuzumi/truebot/blob/main/SECURITY.md
+    about: Follow the security policy to report vulnerabilities privately.
+  - name: Superagent Hub or DSH panel
+    url: https://github.com/nishuzumi/ds-superbox/issues
+    about: Use the ds-superbox tracker for Hub and plugin issues.

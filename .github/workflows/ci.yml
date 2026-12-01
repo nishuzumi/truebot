@@ -1,0 +1,43 @@
+name: CI
+
+'on':
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  control:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: control
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: control/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        manifest: [netd/Cargo.toml, inject/Cargo.toml]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable check --locked --manifest-path "${{ matrix.manifest }}"
+      - run: cargo +stable test --locked --manifest-path "${{ matrix.manifest }}"
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config -q

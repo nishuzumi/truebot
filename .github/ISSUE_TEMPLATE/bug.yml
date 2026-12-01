@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a functional or deployment problem in Truebot.
+title: '[Bug] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report security vulnerabilities privately using the [security policy](https://github.com/nishuzumi/truebot/blob/main/SECURITY.md).
+        For Superagent Hub or DSH panel bugs, use the [ds-superbox issue tracker](https://github.com/nishuzumi/ds-superbox/issues).
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the following details where applicable.
+      placeholder: |
+        Truebot version or commit:
+        Control, gateway and sandbox image tags or digests:
+        Host Linux distribution, kernel and architecture (amd64 or arm64):
+        Docker Engine and Compose versions:
+        Runtime (runsc, runsc-dind or runc) and version:
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce and observed behavior
+      description: Include the smallest reproducible sequence, the expected result and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs
+      description: Remove credentials, authorization headers, private endpoints and personal data before sharing.
+      render: text
