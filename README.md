@@ -112,6 +112,6 @@ Compose 端口认领服务排障使用 `docker compose ps sa-api` 和 `docker co
 - `netd/` 和 `inject/` 提供 Rust 组件。`gateway-image/` 在构建时下载并校验 Mihomo。`Dockerfile.control` 在 Buildx 构建机的架构上运行 Rust 编译器，跨架构时使用目标架构的 GCC，并校验六个 ELF 产物的目标架构。发布流程保留 QEMU，供目标架构的镜像运行层执行安装命令。
 - GitHub Actions 在推送 `v*` tag 时自动向 GHCR 发布 `linux/amd64` 和 `linux/arm64` 的 `truebot-gateway`、`truebot-control` 镜像。控制面启动时可通过 `TRUEBOT_GATEWAY_IMAGE`、`TRUEBOT_BASE_IMAGE`、`TRUEBOT_DOCKER_IMAGE` 将宿主机已拉取的镜像分别标记为 `sa-gateway:mihomo`、`sa-repo:0`、`sa-repo-docker:0`。
 - `sa-netd ensure` 根据 Docker 镜像 ID 及挂载的网关二进制内容判断是否需要重建网关。原地更新二进制或重建同名镜像后，下次同步会应用更新。
-- 控制面 API 见 [control/README.md](control/README.md)。开发检查和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全边界与漏洞披露见 [SECURITY.md](SECURITY.md)。
+- 控制面 API 见 [control/README.md](control/README.md)。开发检查和贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，安全边界与漏洞披露见 [SECURITY.md](SECURITY.md)，版本记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 通过策略的 `protectedBoxes` 字符串数组或逗号分隔的 `TRUEBOT_PROTECTED_BOXES` 设置禁止绑定仓库的沙盒。控制面启动时合并两处名单，默认名单为空。
