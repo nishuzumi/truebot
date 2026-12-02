@@ -5,7 +5,12 @@ import { RepoEnvs, validateRepo } from './repo-envs.ts'
 import { HttpError, SpecError, readJson, writeJson } from './util.ts'
 
 const idPattern = /^[a-z0-9][a-z0-9-]{0,30}$/
-const gatewayOwner = { uid: 1000, gid: 1000 }
+
+function gatewayOwner(policy: Policy): { uid: number; gid: number } | undefined {
+  if (process.getuid?.() !== 0) return undefined
+  const match = /^(\d+):(\d+)$/.exec(policy.user ?? '')
+  return match ? { uid: Number(match[1]), gid: Number(match[2]) } : undefined
+}
 
 type Upstream = Route & { id: string; label: string; routeName: string; pathPrefix: string; models: string[]; defaultModel?: string; enabled: boolean; updatedAt: string; source: 'custom' | 'synced' }
 type Key = { id: string; name: string; repo: string; upstreamId: string; allowedModels: string[]; enabled: boolean; expiresAt: string | null; keyHash: string; keyPrefix: string; createdAt: string }
@@ -61,7 +66,7 @@ export class LlmGateway {
 
   private write(state: State): void {
     const file = join(this.stateDir, 'llm-gateway.json')
-    writeJson(file, state, 0o600, gatewayOwner)
+    writeJson(file, state, 0o600, gatewayOwner(this.policy()))
     this.own([file])
   }
 
@@ -206,7 +211,7 @@ export class LlmGateway {
     }
     const next = { byBox }
     if (JSON.stringify(readJson(file, null)) === JSON.stringify(next)) return
-    writeJson(file, next, 0o600, gatewayOwner)
+    writeJson(file, next, 0o600, gatewayOwner(this.policy()))
     this.own([file])
   }
 
