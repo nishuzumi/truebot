@@ -1,0 +1,100 @@
+name: Create GitHub Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing v* tag to publish as a GitHub Release (defaults to latest v* tag)
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF_TYPE:-}" == tag ]]; then
+            TAG="$GITHUB_REF_NAME"
+          elif [[ -n "${INPUT_TAG:-}" ]]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG=$(git tag -l 'v*' --sort=-v:refname | head -n 1)
+          fi
+          if [[ -z "$TAG" ]] || [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "Expected a valid vX.Y.Z SemVer tag, got: ${TAG:-<empty>}" >&2
+            exit 1
+          fi
+          git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "Tag not found: $TAG" >&2; exit 1; }
+
+          notes=$(mktemp)
+          trap 'rm -f "$notes"' EXIT
+          TAG="$TAG" NOTES_FILE="$notes" node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+          const tag = process.env.TAG;
+          const version = tag.replace(/^v/, '');
+          let changelog = '';
+          try {
+            changelog = execFileSync('git', ['show', `${tag}:CHANGELOG.md`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+          } catch {
+            if (existsSync('CHANGELOG.md')) changelog = readFileSync('CHANGELOG.md', 'utf8');
+          }
+
+          const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const lines = changelog.split(/\r?\n/);
+          const start = lines.findIndex(line => new RegExp(`^##\\s+(?:\\[${escaped}\\]|v?${escaped})(?:\\b|\\s|$)`).test(line));
+          let section = '';
+          if (start !== -1) {
+            const body = [];
+            for (let i = start + 1; i < lines.length; i++) {
+              if (/^##\s+/.test(lines[i]) || /^\[[^\]]+\]:\s*https?:\/\//.test(lines[i])) break;
+              body.push(lines[i]);
+            }
+            section = body.join('\n').trim();
+          }
+
+          if (section) {
+            const repo = process.env.GITHUB_REPOSITORY || 'nishuzumi/truebot';
+            const owner = repo.split('/')[0].toLowerCase();
+            const hasImages = section.includes(`ghcr.io/${owner}/truebot-control:${tag}`);
+            const suffix = hasImages ? '' : [
+              '',
+              '### Container Images (`linux/amd64`, `linux/arm64`)',
+              '',
+              `- \`ghcr.io/${owner}/truebot-control:${tag}\``,
+              `- \`ghcr.io/${owner}/truebot-gateway:${tag}\``,
+            ].join('\n');
+            writeFileSync(process.env.NOTES_FILE, `${section}${suffix}\n`);
+          }
+          JS
+
+          flags=()
+          if [[ "$TAG" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ -s "$notes" ]]; then
+              gh release edit "$TAG" --notes-file "$notes"
+            else
+              echo "Release $TAG already exists and has no CHANGELOG section; skipping edit."
+            fi
+          elif [[ -s "$notes" ]]; then
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$notes" "${flags[@]}"
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes "${flags[@]}"
+          fi
